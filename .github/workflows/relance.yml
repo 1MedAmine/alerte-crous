@@ -1,0 +1,19 @@
+name: Relance
+
+# Dès qu'une surveillance se termine, on en relance une autre tout de suite
+on:
+  workflow_run:
+    workflows: ["Alerte Crous"]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  relancer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Relancer Alerte Crous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run alerte.yml --repo ${{ github.repository }} -f test=0
