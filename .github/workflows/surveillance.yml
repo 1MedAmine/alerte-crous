@@ -1,0 +1,54 @@
+name: Surveillance Crous
+
+# Tourne en continu : chaque exécution dure ~57 min puis relance la suivante elle-même.
+# Le cron sert de secours si la chaîne s'arrête.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Envoyer un message de test au démarrage"
+        default: "1"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: surveillance-crous
+  cancel-in-progress: false
+
+jobs:
+  surveiller:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Récupérer les offres déjà signalées
+        uses: actions/cache/restore@v4
+        with:
+          path: offres_deja_vues.json
+          key: vus-${{ github.run_id }}
+          restore-keys: vus-
+      - name: Surveiller le Crous
+        env:
+          MON_USERNAME: ${{ secrets.MON_USERNAME }}
+          PREMIER_TEST: ${{ github.event.inputs.test }}
+          PYTHONUNBUFFERED: "1"
+        run: python alerte_crous.py
+      - name: Sauver les offres déjà signalées
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: offres_deja_vues.json
+          key: vus-${{ github.run_id }}
+      - name: Relancer la surveillance suivante
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run surveillance.yml --repo ${{ github.repository }} -f test=0
